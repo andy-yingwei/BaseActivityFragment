@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ========================================================= -->
+<!-- 颜色资源定义文件 -->
+<!-- 包含应用中使用的颜色值 -->
+<!-- ========================================================= -->
+<resources>
+    <!-- 黑色 -->
+    <color name="black">#FF000000</color>
+
+    <!-- 白色 -->
+    <color name="white">#FFFFFFFF</color>
+
+    <!--
+    可以在此处添加更多颜色资源，例如：
+    <color name="primary">#FF3F51B5</color>
+    <color name="primary_dark">#FF303F9F</color>
+    <color name="accent">#FFFF4081</color>
+    -->
+</resources>

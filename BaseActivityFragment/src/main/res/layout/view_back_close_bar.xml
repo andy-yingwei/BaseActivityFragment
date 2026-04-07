@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ========================================================= -->
+<!-- BackCloseBar 布局文件 -->
+<!-- 定义了BackCloseBar的内部结构 -->
+<!-- ========================================================= -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical">
+
+    <!--
+    返回按钮
+    id：bcb_back
+    大小：24dp × 24dp
+    图标：ic_back.xml（矢量图标）
+    内容描述：用于无障碍访问
+    -->
+    <ImageView
+        android:id="@+id/bcb_back"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:src="@drawable/ic_back"
+        android:contentDescription="@string/back" />
+
+    <!--
+    标题文本
+    id：bcb_title
+    布局：0dp宽度 + weight=1，占据剩余空间
+    样式：居中，16sp，黑色，单行，跑马灯效果
+    -->
+    <TextView
+        android:id="@+id/bcb_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:gravity="center_horizontal"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp"
+        android:textSize="16sp"
+        android:textColor="@android:color/black"
+        android:text="标题"
+        android:ellipsize="marquee"
+        android:marqueeRepeatLimit="marquee_forever"
+        android:singleLine="true"
+        android:focusable="true"
+        android:focusableInTouchMode="true" />
+
+    <!--
+    关闭按钮
+    id：bcb_close
+    大小：24dp × 24dp
+    图标：ic_close.xml（矢量图标）
+    内容描述：用于无障碍访问
+    -->
+    <ImageView
+        android:id="@+id/bcb_close"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:src="@drawable/ic_close"
+        android:contentDescription="@string/close" />
+
+</LinearLayout>

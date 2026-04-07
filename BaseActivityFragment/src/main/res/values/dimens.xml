@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- BackCloseBar 整体尺寸 -->
+    <dimen name="bcb_min_height">56dp</dimen>
+    <dimen name="bcb_padding_horizontal">16dp</dimen>
+    <dimen name="bcb_padding_vertical">12dp</dimen>
+    <dimen name="bcb_elevation">2dp</dimen>
+
+    <!-- 标题尺寸 -->
+    <dimen name="bcb_title_default_size">16sp</dimen>
+    <dimen name="bcb_title_small_size">14sp</dimen>
+    <dimen name="bcb_title_large_size">18sp</dimen>
+    <dimen name="bcb_title_margin_start">12dp</dimen>
+    <dimen name="bcb_title_margin_end">12dp</dimen>
+
+    <!-- 图标尺寸 -->
+    <dimen name="bcb_icon_default_size">24dp</dimen>
+    <dimen name="bcb_icon_small_size">20dp</dimen>
+    <dimen name="bcb_icon_large_size">32dp</dimen>
+    <dimen name="bcb_icon_padding">4dp</dimen>
+
+    <!-- 按钮点击区域扩展 -->
+    <dimen name="bcb_touch_expansion">8dp</dimen>
+
+    <!-- 边框和分割线 -->
+    <dimen name="bcb_border_width">1dp</dimen>
+    <dimen name="bcb_divider_height">0.5dp</dimen>
+
+    <!-- 圆角 -->
+    <dimen name="bcb_corner_radius">4dp</dimen>
+    <dimen name="bcb_corner_radius_large">8dp</dimen>
+</resources>

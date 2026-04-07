@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ========================================================= -->
+<!-- 字符串资源定义文件 -->
+<!-- 包含应用中使用的所有字符串 -->
+<!-- ========================================================= -->
+<resources>
+    <!-- BackCloseBar 相关字符串 -->
+    <string name="back">返回</string>
+    <string name="close">关闭</string>
+
+    <!-- BaseActivity 默认标题 -->
+    <string name="app_name">BaseActivity</string>
+
+    <!--
+    可以在此处添加更多字符串资源，例如：
+    <string name="welcome_message">欢迎使用</string>
+    <string name="error_network">网络连接失败</string>
+    -->
+</resources>

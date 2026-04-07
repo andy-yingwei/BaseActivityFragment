@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <declare-styleable name="BackCloseBar">
+        <!-- ================= 标题相关属性 ================= -->
+
+        <!--
+        标题文本
+        格式：字符串
+        默认值：无
+        示例：app:bcb_titleText="首页"
+        -->
+        <attr name="bcb_titleText" format="string" />
+
+        <!--
+        标题颜色
+        格式：颜色值或资源引用
+        支持：16位颜色值（#FFFFFFFF）或颜色资源（@color/red）
+        默认值：黑色
+        示例：app:bcb_titleColor="#FF000000" 或 app:bcb_titleColor="@color/black"
+        -->
+        <attr name="bcb_titleColor" format="color|reference" />
+
+        <!--
+        标题文字大小
+        格式：尺寸值
+        默认值：16sp
+        示例：app:bcb_titleSize="16sp"
+        -->
+        <attr name="bcb_titleSize" format="dimension" />
+
+        <!-- ================= 图标相关属性 ================= -->
+
+        <!--
+        图标大小
+        格式：尺寸值
+        默认值：24dp
+        示例：app:bcb_iconSize="24dp"
+        -->
+        <attr name="bcb_iconSize" format="dimension" />
+
+        <!--
+        图标着色
+        格式：颜色值或资源引用
+        支持：16位颜色值或颜色资源
+        默认值：黑色
+        示例：app:bcb_iconTint="#FF000000" 或 app:bcb_iconTint="@color/black"
+        -->
+        <attr name="bcb_iconTint" format="color|reference" />
+
+        <!--
+        自定义返回图标
+        格式：资源引用
+        默认值：使用内置的ic_back图标
+        示例：app:bcb_backIcon="@drawable/custom_back"
+        -->
+        <attr name="bcb_backIcon" format="reference" />
+
+        <!--
+        自定义关闭图标
+        格式：资源引用
+        默认值：使用内置的ic_close图标
+        示例：app:bcb_closeIcon="@drawable/custom_close"
+        -->
+        <attr name="bcb_closeIcon" format="reference" />
+
+        <!-- ================= 显示控制属性 ================= -->
+
+        <!--
+        是否显示返回按钮
+        格式：布尔值
+        默认值：true
+        示例：app:bcb_showBack="true"
+        -->
+        <attr name="bcb_showBack" format="boolean" />
+
+        <!--
+        是否显示关闭按钮
+        格式：布尔值
+        默认值：false
+        示例：app:bcb_showClose="true"
+        -->
+        <attr name="bcb_showClose" format="boolean" />
+
+        <!--
+        背景属性
+        格式：颜色值、资源引用或drawable
+        支持：16位颜色值、颜色资源、drawable资源
+        默认值：透明
+        示例：app:bcb_background="#FFFFFFFF" 或 app:bcb_background="@drawable/bg_gradient"
+        -->
+        <attr name="bcb_background" format="color|reference" />
+
+        <!-- ================= 滚动控制属性（新增） ================= -->
+
+        <!--
+        是否启用标题滚动（跑马灯效果）
+        格式：布尔值
+        默认值：false
+        说明：当标题文字过长时，启用滚动显示效果
+        示例：app:bcb_marqueeEnabled="true"
+        -->
+        <attr name="bcb_marqueeEnabled" format="boolean" />
+
+        <!--
+        标题滚动重复次数
+        格式：整数值
+        默认值：-1（无限循环）
+        说明：设置跑马灯效果的重复次数，-1表示无限循环
+        示例：app:bcb_marqueeRepeatLimit="3"
+        -->
+        <attr name="bcb_marqueeRepeatLimit" format="integer" />
+    </declare-styleable>
+</resources>

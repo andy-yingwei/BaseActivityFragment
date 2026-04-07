@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ========================================================= -->
+<!-- 样式定义文件 -->
+<!-- 定义应用的主题和样式 -->
+<!-- ========================================================= -->
+<resources>
+    <!--
+    BaseActivity 主题样式
+    parent="Theme.AppCompat.Light.NoActionBar"：继承自AppCompat无ActionBar主题
+    -->
+    <style name="Theme.BaseActivity" parent="Theme.AppCompat.Light.NoActionBar">
+        <!-- 不显示标题栏 -->
+        <item name="windowNoTitle">true</item>
+
+        <!-- 不显示ActionBar -->
+        <item name="windowActionBar">false</item>
+
+        <!--
+        可以在此处添加更多主题属性，例如：
+        <item name="colorPrimary">@color/primary</item>
+        <item name="colorPrimaryDark">@color/primary_dark</item>
+        <item name="colorAccent">@color/accent</item>
+        -->
+    </style>
+</resources>
