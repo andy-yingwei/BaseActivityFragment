@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.TypedArray;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.util.AttributeSet;
@@ -62,11 +63,12 @@ public class BackCloseBar extends LinearLayout {
     /** 标题测量标记，避免重复测量 */
     private boolean isTitleMeasured = false;
 
-    /** 上次测量的标题宽度，用于性能优化 */
-    private float lastMeasuredTextWidth = 0f;
-
-    /** 上次测量的可用宽度，用于性能优化 */
-    private int lastMeasuredAvailableWidth = 0;
+    /**
+     * 最近一次以「纯色」形式设置的背景色。
+     * Drawable / 资源背景无法同步反推 int 颜色，此时为 Color.TRANSPARENT。
+     * 供 getBarBackgroundColor() 读取，避免 BaseActivity 侧只能返回空壳值。
+     */
+    private int barBackgroundColor = Color.TRANSPARENT;
 
     // ================= 回调接口 =================
 
@@ -262,9 +264,9 @@ public class BackCloseBar extends LinearLayout {
         setIcon(backIcon, iconSize, iconTint, backIconDrawable);
         setIcon(closeIcon, iconSize, iconTint, closeIconDrawable);
 
-        // 设置背景
+        // 设置背景（走统一入口，记录纯色背景值）
         if (background != null) {
-            setBackground(background);
+            setBarBackground(background);
         }
     }
 
@@ -362,13 +364,11 @@ public class BackCloseBar extends LinearLayout {
         titleView.setSelected(true);
         titleView.setSingleLine(true);
 
-        // 确保TextView能够获取焦点
-        titleView.setFocusable(true);
-        titleView.setFocusableInTouchMode(true);
+        // 横向滚动；不碰焦点。
+        // TextView 的 marquee 启动条件是 (isFocused() || isSelected())，
+        // 上面 setSelected(true) 已满足；本类 isMarqueeRunning() 也是用 isSelected() 判定。
+        // 若这里再 requestFocus()，放在列表 / ViewPager 里会抢走别的输入框焦点。
         titleView.setHorizontallyScrolling(true);
-
-        // 请求焦点，确保滚动立即生效
-        titleView.requestFocus();
     }
 
     /**
@@ -382,8 +382,8 @@ public class BackCloseBar extends LinearLayout {
         titleView.setSelected(false);
         titleView.setSingleLine(true);
 
-        // 移除焦点
-        titleView.clearFocus();
+        // 不主动 clearFocus()：enableMarquee 已不再申请焦点，
+        // 清别人的焦点反而会打断页面中真正持有焦点的输入框。
     }
 
     /**
@@ -397,29 +397,19 @@ public class BackCloseBar extends LinearLayout {
             return false;
         }
 
-        // 计算当前文本宽度
-        float textWidth = titleView.getPaint().measureText(currentTitle);
-
-        // 获取TextView的可用宽度
-        int availableWidth = titleView.getWidth() - titleView.getPaddingLeft() - titleView.getPaddingRight();
-
-        // 如果可用宽度为0，表示还没有完成布局测量
+        // 布局尚未完成时用字符数兜底
+        int availableWidth = titleView.getWidth()
+                - titleView.getPaddingLeft() - titleView.getPaddingRight();
         if (availableWidth <= 0) {
-            // 使用简单判断：如果标题超过15个字符，认为是长的
             return currentTitle.length() > 15;
         }
 
-        // 性能优化：只有当宽度变化时才重新比较
-        if (textWidth != lastMeasuredTextWidth || availableWidth != lastMeasuredAvailableWidth) {
-            lastMeasuredTextWidth = textWidth;
-            lastMeasuredAvailableWidth = availableWidth;
-
-            // 如果文本宽度大于可用宽度，则认为标题过长
-            return textWidth > availableWidth;
-        }
-
-        // 使用缓存的比较结果
-        return textWidth > availableWidth;
+        // 无状态直接比较。
+        // 旧版在这里维护 lastMeasuredTextWidth / lastMeasuredAvailableWidth 两个"缓存"字段，
+        // 但 if 分支和 fallback 分支 return 的是同一个表达式，缓存从未生效；
+        // 而 configureMarquee() 只在布局完成 / setTitle / setMarqueeEnabled 时调用，
+        // measureText() 一次开销极低，缓存字段只会带来状态不一致的风险，故整体删除。
+        return titleView.getPaint().measureText(currentTitle) > availableWidth;
     }
 
     /**
@@ -433,10 +423,8 @@ public class BackCloseBar extends LinearLayout {
         if (titleView != null) {
             titleView.setText(currentTitle);
 
-            // 重置测量标记
+            // 重置测量标记，让布局监听再配置一次跑马灯
             isTitleMeasured = false;
-            lastMeasuredTextWidth = 0f;
-            lastMeasuredAvailableWidth = 0;
 
             // 延迟重新配置跑马灯，确保布局完成
             titleView.post(new Runnable() {
@@ -652,9 +640,12 @@ public class BackCloseBar extends LinearLayout {
      * @param background Drawable对象
      */
     public void setBarBackground(Drawable background) {
-        if (background != null) {
-            setBackground(background);
-        }
+        if (background == null) return;
+        setBackground(background);
+        // 只有纯色 Drawable 才能反推 int；其它一律标记为"非纯色"
+        barBackgroundColor = (background instanceof ColorDrawable)
+                ? ((ColorDrawable) background).getColor()
+                : Color.TRANSPARENT;
     }
 
     /**
@@ -664,6 +655,7 @@ public class BackCloseBar extends LinearLayout {
      */
     public void setBarBackgroundColor(@ColorInt int color) {
         setBackgroundColor(color);
+        barBackgroundColor = color;
     }
 
     /**
@@ -673,6 +665,17 @@ public class BackCloseBar extends LinearLayout {
      */
     public void setBarBackgroundResource(int resId) {
         setBackgroundResource(resId);
+        // 资源 id 无法同步解析成 int 颜色，不猜测
+        barBackgroundColor = Color.TRANSPARENT;
+    }
+
+    /**
+     * 获取最近一次以纯色形式设置的背景色。
+     *
+     * @return 纯色背景值；背景来自 Drawable / 资源、或从未设置过时返回 Color.TRANSPARENT
+     */
+    public int getBarBackgroundColor() {
+        return barBackgroundColor;
     }
 
     // ================= 图标控制方法 =================

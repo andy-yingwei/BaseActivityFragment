@@ -6,6 +6,7 @@ import android.util.Log;
 
 import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.CallSuper;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
@@ -13,6 +14,7 @@ import androidx.fragment.app.Fragment;
 import com.example.baseactivityfragment.helper.FragmentPermissionHelper;
 import com.example.baseactivityfragment.helper.FragmentResultHelper;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -25,6 +27,14 @@ public abstract class BaseFragment extends Fragment {
 
     /** Activity结果处理辅助类 */
     protected FragmentResultHelper fragmentResultHelper;
+
+    // ================= 权限请求（onCreate 注册，不在运行时注册） =================
+
+    private ActivityResultLauncher<String> permissionLauncher;
+    private ActivityResultLauncher<String[]> multiplePermissionsLauncher;
+    private String pendingPermission;
+    private PermissionCallback pendingPermissionCallback;
+    private MultiplePermissionCallback pendingMultipleCallback;
 
     /** 通用权限回调接口 */
     public interface PermissionCallback {
@@ -49,6 +59,36 @@ public abstract class BaseFragment extends Fragment {
                 this,
                 this::onActivityResultReceived
         );
+
+        // 权限 launcher 必须在 onCreate() 注册：
+        // 旧实现在 requestPermission() 被调用时才 registerForActivityResult()，
+        // 而那时 Fragment 通常已经是 CREATED/RESUMED，会抛 IllegalStateException。
+        permissionLauncher = registerForActivityResult(
+                new ActivityResultContracts.RequestPermission(),
+                granted -> {
+                    String p = pendingPermission;
+                    PermissionCallback cb = pendingPermissionCallback;
+                    pendingPermission = null;
+                    pendingPermissionCallback = null;
+                    if (cb == null || p == null) return;
+                    if (granted) {
+                        cb.onGranted(p);
+                    } else {
+                        cb.onDenied(p, shouldShowRequestPermissionRationale(p));
+                    }
+                });
+
+        multiplePermissionsLauncher = registerForActivityResult(
+                new ActivityResultContracts.RequestMultiplePermissions(),
+                result -> {
+                    MultiplePermissionCallback cb = pendingMultipleCallback;
+                    pendingMultipleCallback = null;
+                    if (cb == null) return;
+                    List<String> granted = new ArrayList<>();
+                    List<String> denied = new ArrayList<>();
+                    FragmentPermissionHelper.splitResult(result, granted, denied);
+                    cb.onResult(granted, denied);
+                });
     }
 
     /**
@@ -76,62 +116,52 @@ public abstract class BaseFragment extends Fragment {
     }
 
     /**
-     * 请求单个权限（通用）
+     * 请求单个权限。对外签名保持不变，子类无需改动。
      *
-     * @param permission 权限字符串，如 android.Manifest.permission.CAMERA
-     * @param callback 权限请求回调
+     * 修复三处旧隐患：
+     *   ① 已有权限时直接回调 onGranted
+     *   ② launcher 在 onCreate() 注册，不在运行时注册
+     *   ③ 拒绝后不再自动跳系统设置页，由调用方决定
      */
     protected void requestPermission(String permission, PermissionCallback callback) {
-        Log.d(TAG, "请求权限: " + permission);
-
-        // 创建权限请求launcher
-        ActivityResultLauncher<String> launcher = FragmentPermissionHelper.prepare(
-                this,
-                permission,
-                new FragmentPermissionHelper.PermissionCallback() {
-                    @Override
-                    public void onGranted(String grantedPermission) {
-                        callback.onGranted(grantedPermission);
-                    }
-
-                    @Override
-                    public void onDenied(String deniedPermission, boolean shouldShowRationale) {
-                        callback.onDenied(deniedPermission, shouldShowRationale);
-                    }
-                }
-        );
-
-        // 请求权限
-        FragmentPermissionHelper.request(this, launcher, permission);
+        if (permission == null || permission.isEmpty() || callback == null) {
+            Log.w(TAG, "requestPermission 参数无效，跳过");
+            return;
+        }
+        if (FragmentPermissionHelper.hasPermission(requireContext(), permission)) {
+            callback.onGranted(permission);
+            return;
+        }
+        if (pendingPermissionCallback != null) {
+            Log.w(TAG, "已有权限请求在途，忽略: " + permission);
+            return;
+        }
+        pendingPermission = permission;
+        pendingPermissionCallback = callback;
+        permissionLauncher.launch(permission);
     }
 
     /**
-     * 请求多个权限
-     *
-     * @param permissions 权限数组
-     * @param callback 多权限请求回调
+     * 请求多个权限。全部已授予时直接回调，不弹系统框。
+     * 未全授予时把整个数组交给系统，已授予项同样会出现在 granted 里。
      */
     protected void requestPermissions(String[] permissions, MultiplePermissionCallback callback) {
-        if (permissions == null || permissions.length == 0) {
-            Log.w(TAG, "权限数组为空，跳过请求");
+        if (permissions == null || permissions.length == 0 || callback == null) {
+            Log.w(TAG, "requestPermissions 参数无效，跳过");
             return;
         }
-
-        Log.d(TAG, "请求多个权限，数量: " + permissions.length);
-
-        // 创建多权限请求launcher
-        ActivityResultLauncher<String[]> launcher = FragmentPermissionHelper.prepareMultiple(
-                this,
-                new FragmentPermissionHelper.MultiplePermissionCallback() {
-                    @Override
-                    public void onResult(List<String> granted, List<String> denied) {
-                        callback.onResult(granted, denied);
-                    }
-                }
-        );
-
-        // 请求权限
-        launcher.launch(permissions);
+        if (FragmentPermissionHelper.hasAllPermissions(requireContext(), permissions)) {
+            List<String> all = new ArrayList<>();
+            for (String p : permissions) all.add(p);
+            callback.onResult(all, new ArrayList<String>());
+            return;
+        }
+        if (pendingMultipleCallback != null) {
+            Log.w(TAG, "已有批量权限请求在途，忽略");
+            return;
+        }
+        pendingMultipleCallback = callback;
+        multiplePermissionsLauncher.launch(permissions);
     }
 
     /**

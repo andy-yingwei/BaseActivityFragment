@@ -1,7 +1,6 @@
 package com.example.baseactivityfragment;
 
 import android.content.Intent;
-import android.content.res.ColorStateList;
 import android.content.res.Resources;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
@@ -16,6 +15,7 @@ import android.view.WindowManager;
 
 import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.AttrRes;
 import androidx.annotation.CallSuper;
 import androidx.annotation.ColorInt;
@@ -30,18 +30,19 @@ import com.example.baseactivityfragment.helper.ActivityPermissionHelper;
 import com.example.baseactivityfragment.helper.ActivityResultHelper;
 import com.example.baseactivityfragment.helper.StatusBarHelper;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * BaseActivity - 简洁完整版
- *
+
  * 核心功能：
  * ✅ BaseActivity统一基类
  * ✅ BackCloseBar集成与控制
  * ✅ 通用权限请求辅助
  * ✅ Activity结果处理
  * ✅ 状态栏控制（可随时修改颜色）
- * ✅ 返回键统一处理
+ * ✅ 返回键分发（BackCloseBar → OnBackPressedDispatcher，基类不抢跑）
  */
 public abstract class BaseActivity extends AppCompatActivity {
 
@@ -61,10 +62,22 @@ public abstract class BaseActivity extends AppCompatActivity {
     /** 状态栏工具标签 */
     private static final String TAG_STATUS_BAR = "BaseActivity.StatusBar";
 
+    /** 权限请求标签 */
+    private static final String TAG_PERMISSION = "BaseActivity.Permission";
+
     // ================= ActivityResult相关成员变量 =================
 
     /** Activity结果辅助类实例 */
     protected ActivityResultHelper activityResultHelper;
+
+    // ================= 权限请求（onCreate 注册，不在运行时注册） =================
+
+    private ActivityResultLauncher<String> permissionLauncher;
+    private ActivityResultLauncher<String[]> multiplePermissionsLauncher;
+    /** 本次请求的参数与回调；launcher 只有一个，用可替换字段转发 */
+    private String pendingPermission;
+    private PermissionCallback pendingPermissionCallback;
+    private MultiplePermissionCallback pendingMultipleCallback;
 
     // ================= 权限相关成员变量 =================
 
@@ -91,14 +104,47 @@ public abstract class BaseActivity extends AppCompatActivity {
     @CallSuper
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // 注册返回键回调
-        getOnBackPressedDispatcher().addCallback(this, backPressedCallback);
+
+        // 返回键不再由基类注册 Callback：
+        // 子类注册的 Callback 本来就优先于基类（Dispatcher 倒序遍历），
+        // 基类那个只在「没有任何子类 Callback」时兜底，而系统默认行为同样是关闭页面，
+        // 留着反而可能在子类临时 setEnabled(false) 时抢跑并直接 finish()。
+        // BackCloseBar 的返回按钮通过 dispatchBackPressed() 交给同一个 Dispatcher。
 
         // 初始化Activity结果辅助类
         activityResultHelper = new ActivityResultHelper(
                 this,
                 this::onActivityResultReceived
         );
+
+        // 权限 launcher 必须在 onCreate() 注册；运行时注册会抛 IllegalStateException。
+        // 回调只签名一次，具体 permission / callback 由本次请求的字段带进来。
+        permissionLauncher = registerForActivityResult(
+                new ActivityResultContracts.RequestPermission(),
+                granted -> {
+                    String p = pendingPermission;
+                    PermissionCallback cb = pendingPermissionCallback;
+                    pendingPermission = null;
+                    pendingPermissionCallback = null;
+                    if (cb == null || p == null) return;
+                    if (granted) {
+                        cb.onGranted(p);
+                    } else {
+                        cb.onDenied(p, shouldShowRequestPermissionRationale(p));
+                    }
+                });
+
+        multiplePermissionsLauncher = registerForActivityResult(
+                new ActivityResultContracts.RequestMultiplePermissions(),
+                result -> {
+                    MultiplePermissionCallback cb = pendingMultipleCallback;
+                    pendingMultipleCallback = null;
+                    if (cb == null) return;
+                    List<String> granted = new ArrayList<>();
+                    List<String> denied = new ArrayList<>();
+                    ActivityPermissionHelper.splitResult(result, granted, denied);
+                    cb.onResult(granted, denied);
+                });
     }
 
     // ================= 模块1：BackCloseBar显示控制 =================
@@ -494,14 +540,16 @@ public abstract class BaseActivity extends AppCompatActivity {
     }
 
     /**
-     * 获取当前背景颜色
-     * 注意：仅当背景是纯色时有效
+     * 获取 BackCloseBar 当前背景颜色。
+     * 仅对「通过纯色方式设置的背景」有效：
+     * setBarBackgroundColor(int) / setBarBackground(ColorDrawable) 会记录，
+     * setBarBackgroundResource(int) 或非纯色 Drawable 返回 Color.TRANSPARENT。
      *
-     * @return 背景颜色值
+     * @return 背景颜色值；未初始化时返回 Color.TRANSPARENT
      */
     public int barGetBackgroundColor() {
         if (backCloseBar != null) {
-            // 暂时返回透明色
+            return backCloseBar.getBarBackgroundColor();
         }
         return Color.TRANSPARENT;
     }
@@ -673,42 +721,14 @@ public abstract class BaseActivity extends AppCompatActivity {
     // ================= 返回键处理 =================
 
     /**
-     * 检查是否有返回按钮
-     * 用于决定返回键行为
-     *
-     * @return true有返回按钮，false无返回按钮
-     */
-    public boolean hasBack() {
-        return backCloseBar != null
-                && backCloseBar.getVisibility() == View.VISIBLE
-                && backCloseBar.findViewById(R.id.bcb_back).getVisibility() == View.VISIBLE;
-    }
-
-    /**
-     * 分发返回键事件
-     * 由BackCloseBar的返回按钮调用
+     * 分发返回键事件。
+     * 由 BackCloseBar 的返回按钮调用，交给 OnBackPressedDispatcher：
+     * 子类注册的 Callback 优先处理（全屏退出、退出对话框等），
+     * 没有任何 Callback 时由系统默认关闭页面。
      */
     protected final void dispatchBackPressed() {
         getOnBackPressedDispatcher().onBackPressed();
     }
-
-    /**
-     * 返回键回调
-     * 处理物理返回键和BackCloseBar返回按钮点击
-     */
-    private final androidx.activity.OnBackPressedCallback backPressedCallback =
-            new androidx.activity.OnBackPressedCallback(true) {
-                @Override
-                public void handleOnBackPressed() {
-                    if (hasBack()) {
-                        finish();  // 有返回按钮，直接关闭Activity
-                    } else {
-                        setEnabled(false);
-                        getOnBackPressedDispatcher().onBackPressed();  // 无返回按钮，执行默认返回逻辑
-                        setEnabled(true);
-                    }
-                }
-            };
 
     // ================= ActivityResult相关方法 =================
 
@@ -735,54 +755,53 @@ public abstract class BaseActivity extends AppCompatActivity {
     // ================= 通用权限相关方法 =================
 
     /**
-     * 请求单个权限
-     * 通用方法，可请求任何权限
+     * 请求单个权限。对外签名保持不变，子类无需改动。
      *
-     * @param permission 权限字符串，如 Manifest.permission.CAMERA
-     * @param callback 权限请求回调
+     * 修复三处旧隐患：
+     *   ① 已有权限时直接回调 onGranted（旧实现只打日志就 return，业务静默不跑）
+     *   ② launcher 在 onCreate() 注册，不在运行时注册（旧实现运行时注册会崩）
+     *   ③ 拒绝后不再自动跳系统设置页，由调用方在 onDenied 里决定
      */
     protected void requestPermission(String permission, PermissionCallback callback) {
-        // 创建权限请求launcher
-        ActivityResultLauncher<String> launcher = ActivityPermissionHelper.prepare(
-                this,
-                permission,
-                new ActivityPermissionHelper.PermissionCallback() {
-                    @Override
-                    public void onGranted(String grantedPermission) {
-                        callback.onGranted(grantedPermission);
-                    }
-
-                    @Override
-                    public void onDenied(String deniedPermission, boolean shouldShowRationale) {
-                        callback.onDenied(deniedPermission, shouldShowRationale);
-                    }
-                }
-        );
-
-        // 请求权限
-        ActivityPermissionHelper.request(this, launcher, permission);
+        if (permission == null || permission.isEmpty() || callback == null) {
+            Log.w(TAG_PERMISSION, "requestPermission 参数无效，跳过");
+            return;
+        }
+        if (ActivityPermissionHelper.hasPermission(this, permission)) {
+            callback.onGranted(permission);
+            return;
+        }
+        if (pendingPermissionCallback != null) {
+            Log.w(TAG_PERMISSION, "已有权限请求在途，忽略: " + permission);
+            return;
+        }
+        pendingPermission = permission;
+        pendingPermissionCallback = callback;
+        permissionLauncher.launch(permission);
     }
 
     /**
-     * 请求多个权限
-     *
-     * @param permissions 权限数组
-     * @param callback 多权限请求回调
+     * 请求多个权限。全部已授予时直接回调，不弹系统框。
+     * 未全授予时把整个数组交给系统：RequestMultiplePermissions 对已授予项
+     * 同样返回 true，因此 granted 里会包含它们，调用方拿到的是完整结果。
      */
     protected void requestPermissions(String[] permissions, MultiplePermissionCallback callback) {
-        // 创建多权限请求launcher
-        ActivityResultLauncher<String[]> launcher = ActivityPermissionHelper.prepareMultiple(
-                this,
-                new ActivityPermissionHelper.MultiplePermissionCallback() {
-                    @Override
-                    public void onResult(List<String> granted, List<String> denied) {
-                        callback.onResult(granted, denied);
-                    }
-                }
-        );
-
-        // 请求权限
-        launcher.launch(permissions);
+        if (permissions == null || permissions.length == 0 || callback == null) {
+            Log.w(TAG_PERMISSION, "requestPermissions 参数无效，跳过");
+            return;
+        }
+        if (ActivityPermissionHelper.hasAllPermissions(this, permissions)) {
+            List<String> all = new ArrayList<>();
+            for (String p : permissions) all.add(p);
+            callback.onResult(all, new ArrayList<String>());
+            return;
+        }
+        if (pendingMultipleCallback != null) {
+            Log.w(TAG_PERMISSION, "已有批量权限请求在途，忽略");
+            return;
+        }
+        pendingMultipleCallback = callback;
+        multiplePermissionsLauncher.launch(permissions);
     }
 
     // ================= 页面关闭方法 =================
